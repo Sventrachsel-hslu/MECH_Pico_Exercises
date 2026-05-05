@@ -47,9 +47,6 @@ class PIDController:
         # Regelabweichung
         self.error_linear = self.reference_value - actual_value
 
-        # Fehlerintegral (Euler-Vorwärts)
-        self.error_integral = self.error_integral + self.ki * self.T * self.error_linear
-
         # Fehlerableitung (Rückwärts-Differenz)
         error_derivative = self.kd * (self.error_linear - error_linear_old) / self.T
 
@@ -60,7 +57,13 @@ class PIDController:
 
         output = p_part + i_part + d_part
 
-        # Ausgabe begrenzen (Anti-Windup)
+        # Anti-Windup: Integral nur aktualisieren wenn Ausgang nicht gesättigt.
+        # Verhindert, dass der Integrator während Sättigung unkontrolliert anwächst.
+        saturated = output > self.output_max or output < self.output_min
+        if not saturated:
+            self.error_integral = self.error_integral + self.ki * self.T * self.error_linear
+
+        # Ausgabe begrenzen
         output = max(self.output_min, min(self.output_max, output))
 
         return output
@@ -76,7 +79,7 @@ def test_step_response():
     Testet den PID-Regler mit einer Sprung-Antwort.
     Einfaches PT1-Streckenmodell: y[k] = y[k-1] + T/tau * (u[k-1] - y[k-1])
     """
-    kp, ki, kd = 2.0, 1.0, 0.1
+    kp, ki, kd = 2.0, 10.0, 0.05  # Ki=10: aggressiver I-Anteil für schnelle Konvergenz
     controller = PIDController(kp, ki, kd, output_min=-1.0, output_max=1.0)
     controller.set_reference(1.0)   # Sprung auf Sollwert 1.0
 
@@ -90,7 +93,7 @@ def test_step_response():
     print(f"{'Zeit [s]':>10} {'Soll':>8} {'Ist':>8} {'Stell.':>8} {'Fehler':>8}")
     print("-" * 46)
 
-    for k in range(200):
+    for k in range(500):
         t = k * T
 
         # Regler berechnen
